@@ -1,0 +1,22 @@
+{
+  "name": "wanggan-ccd",
+  "description": "网感 · CCD 相机感：让 AI 生成的人像像 2000 年代 CCD 卡片机随手拍到的生活切片。只出提示词，不自动生成。",
+  "version": "1.0.0",
+  "author": {
+    "name": "yvette0111"
+  },
+  "homepage": "https://github.com/yvette0111/wanggan-ccd",
+  "repository": "https://github.com/yvette0111/wanggan-ccd",
+  "license": "MIT",
+  "keywords": [
+    "portrait",
+    "prompt",
+    "网感",
+    "CCD",
+    "卡片机",
+    "小红书",
+    "Instagram",
+    "Live图",
+    "实况"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "wanggan-ccd",
+  "owner": {
+    "name": "yvette0111"
+  },
+  "description": "网感 · CCD 相机感：让 AI 人像像老卡片机随手拍到的生活照。",
+  "plugins": [
+    {
+      "name": "wanggan-ccd",
+      "source": "./",
+      "description": "写网感 CCD 相机感的生图 / 生视频提示词，附场景库和转 Live 图流程。只出提示词，不自动生成。"
+    }
+  ]
+}
