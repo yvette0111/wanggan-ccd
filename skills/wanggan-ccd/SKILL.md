@@ -205,6 +205,7 @@ Keep: real skin texture, no retouching, still beautiful; no text, no date stamp,
 2. 按第 9 或第 10 节写提示词（英文骨架为主，附中文意思）。
 3. 给用户看最终提示词，**不直接生成**（生成要花积分，等用户明确同意）。
 4. 生成后按第 11 节的表对照修正，每次只改一个变量。
+5. 用真人照片或固定角色出组图时，按第 15 节先锁脸，跑偏了按顺序修。
 
 ## 13. 转 Live 图（小红书实况 / 公众号实况）
 
@@ -220,21 +221,22 @@ Keep: real skin texture, no retouching, still beautiful; no text, no date stamp,
 |---|---|---|
 | 1 选图 | 挑脸最像、构图最稳的一张静图 | 不花 |
 | 2 图生视频 | 这张图当**首帧（first frame）**，生成 5 秒小动作视频（见 13.3）；生成前先报价，等用户明确同意 | 花 |
-| 3 统一尺寸和时长 | 封面图和视频都转成 **1080×1440（3:4）**；视频剪到 **5 秒（小红书）** 或 **3 秒（公众号）**，30fps、H.264、yuv420p、静音 | 不花（本机 ffmpeg） |
+| 3 统一尺寸和时长 | 封面图和视频都转成 **1080×1440（3:4）**；视频剪到 **5 秒（小红书）** 或 **3 秒（公众号）**，30fps、H.264、yuv420p，**带一层真实现场声，不静音**（见 13.6） | 不花（本机 ffmpeg） |
 | 4 打包 | 用 makelive 把「封面 JPG + MOV」打包成一个 `.pvt` | 不花 |
 | 5 自检 | `ffprobe` 看尺寸和时长；抽 9–15 帧拼一张联络表，看脸有没有变、有没有闪帧 | 不花 |
 | 6 发布 | Finder 里只选 `.pvt` 这**一个**文件隔空投送到 iPhone → 相册里长按能动 → 在小红书 App 选「实况」发布 | — |
 
 ### 13.3 图生视频 prompt（CCD 版）
 
-- 模型：任意支持「首帧」的视频模型（Wan、Seedance、可灵等）。单镜头小动作选便宜的即可；先用低分辨率试，要发布再升 720p。
+- 模型：任意支持「首帧」的视频模型（Wan、Seedance、可灵等），**优先选能同时生成声音的**，让现场声和动作一起出来、对得上。单镜头小动作选便宜的即可；先用低分辨率试，要发布再升 720p。
 - 写法：只写**从这张图开始发生了什么**，不重复描述静图内容。
 
 ```
 Start exactly from the first frame. Keep her face, hair, outfit, framing and the early-2000s CCD camera look (digital noise, flat dated colors, warm/cyan cast) unchanged.
 Motion (5 seconds, one small action only): [steam slowly rising from the cup / snowflakes drifting down / sparkler sparks crackling / a light breeze moving a few strands of hair and the scarf / fairy lights twinkling]; she [blinks once and her smile widens slightly / lifts the fork a little closer].
 Camera: handheld, very slight natural shake, no zoom, no pan, no cuts.
-No new people, no text, no music.
+Sound: natural on-location sound as if recorded by the phone's own mic, low volume — [scene sounds from 13.6, e.g. soft distant café murmur, a spoon clinking on a saucer, one sip through a straw]; no music, no voice-over, no clear speech.
+No new people, no text.
 ```
 
 - 硬规矩：**脸不能转大角度、不能大笑大动作**（视频模型一动脸就容易换人）；一条只做一个小动作；不要运镜。
@@ -245,8 +247,11 @@ No new people, no text, no music.
 ```bash
 # 封面：静图放大到 1080x1440
 ffmpeg -y -i STILL.png -vf "scale=1080:1440:flags=lanczos" -q:v 2 IMG_LIVE.JPG
-# 视频：统一 3:4、30fps、H.264、静音，小红书剪 5 秒（公众号改 -t 3）
-ffmpeg -y -i GEN.mp4 -t 5 -vf "scale=1080:1440:force_original_aspect_ratio=increase,crop=1080:1440,fps=30" -an -c:v libx264 -pix_fmt yuv420p -movflags +faststart IMG_LIVE.MOV
+# 视频（自带现场声）：统一 3:4、30fps、H.264；声音转成手机麦克风那种单声道、压到偏小音量、头尾淡入淡出
+# 小红书剪 5 秒（公众号改 -t 3，淡出起点改 st=2.6）
+ffmpeg -y -i GEN.mp4 -t 5 -vf "scale=1080:1440:force_original_aspect_ratio=increase,crop=1080:1440,fps=30" -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 128k -ar 44100 -ac 1 -af "highpass=f=100,lowpass=f=10000,acompressor=threshold=-28dB:ratio=4:attack=5:release=120,loudnorm=I=-27:TP=-6,alimiter=limit=0.4:level=disabled,afade=t=in:d=0.25,afade=t=out:st=4.6:d=0.4" -movflags +faststart IMG_LIVE.MOV
+# 视频（没声音）：把单独做好的 5 秒环境音 AMB.wav 混进去，其余同上
+ffmpeg -y -i GEN.mp4 -i AMB.wav -t 5 -map 0:v -map 1:a -vf "scale=1080:1440:force_original_aspect_ratio=increase,crop=1080:1440,fps=30" -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 128k -ar 44100 -ac 1 -af "highpass=f=100,lowpass=f=10000,acompressor=threshold=-28dB:ratio=4:attack=5:release=120,loudnorm=I=-27:TP=-6,alimiter=limit=0.4:level=disabled,afade=t=in:d=0.25,afade=t=out:st=4.6:d=0.4" -shortest -movflags +faststart IMG_LIVE.MOV
 # 打包成 .pvt（没有 uvx 时把 uvx 换成 uv tool run）
 uvx --from 'makelive==0.7.0' python -c "from makelive import save_live_photo_pair_as_pvt as s; print(s('IMG_LIVE.JPG', 'IMG_LIVE.MOV'))"
 # 自检
@@ -262,6 +267,32 @@ ffprobe -v error -show_entries stream=width,height,r_frame_rate -show_entries fo
 - **只能从 iPhone App 发**：电脑网页上传认不出 `.pvt`。
 - 导入后不动：检查时长没超（小红书 5 秒、公众号 3 秒）、H.264 + yuv420p、封面和视频同为 1080×1440，再用 makelive 重新打包。
 - 用不了 iPhone 隔空投送时，退一步导出循环 GIF 或无声短视频。
+
+### 13.6 声音：要像 iPhone 真录的（**实况不要静音**）
+
+真的实况会把按快门前后的现场声一起录进去，所以静音一听就假；但也不能像配了乐，要“刚好在那个地方”的声音。
+
+- **只要现场声**：房间底噪 + 1–2 个和画面动作对得上的声音。不要音乐、不要旁白、不要听得清内容的人声（远处糊成一片的人声可以）。
+- **按场景配**：
+
+| 场景 | 声音 |
+|---|---|
+| 咖啡馆 / 甜品店 / 喫茶店 | 远处低声聊天、勺子碰杯碟、吸管吸一口、冰块晃、苏打气泡滋滋、咖啡机远远响一声 |
+| 圣诞客厅 | 壁炉噼啪、远处很小声的电视或圣诞歌（听不清歌词）、包装纸窸窣 |
+| 雪地 / 雪夜 | 风声、踩雪咯吱、远处车声；雪夜很安静，底噪要压低 |
+| 夜街 | 车流低频、远处喇叭一声、脚步、便利店门铃 |
+| 车内 | 发动机低鸣、转向灯滴答、车窗外的风 |
+| 卧室 / 对镜自拍 | 房间底噪、卡片机快门“咔”一声（很加分） |
+| 派对 / 酒吧 | 糊成一片的人声、笑声、碰杯 |
+
+- **音量和质感**：像手机麦克风录的——单声道、略闷、带一点底噪；整体偏小（约 -27 LUFS），动作声只比底噪大一点。
+- **不突兀**：开头 0.25 秒淡入、结尾 0.4 秒淡出；声音和视频一样长，不能中途断掉，也不能有循环接缝。
+- **前 0.5 秒只要底噪**：生成的音效常常一开头就“叮”一下，按住播放会吓一跳。按 0.1 秒分段测峰值，第一下动作声早于 0.5 秒，就从音效后半段的安静部分截 0.6 秒底噪垫在前面（`acrossfade` 0.05 秒接上）。再压缩加限幅，让最响的一下不超过约 -8 dB、整体 RMS 约 -32 dB。
+- **和画面对齐**：吸一口、快门、碰杯的声音要落在画面里做这个动作的那一刻（前后不超过 0.1 秒）。
+- **两种做法**：
+  1. **首选**：图生视频时让模型直接出现场声（13.3 的 Sound 那一行），出来后先听一遍：有没有音乐、有没有怪人声、动作声对不对得上。
+  2. **视频没声音或声音不对**：单独生成一段 5 秒环境音（任意音效模型，如 ElevenLabs Sound Effects），再用 13.4 的第二条命令混进去。
+- **自检**：戴耳机听一遍——能听出是在什么地方、没有音乐、开头结尾不会“啪”一下。打包后用 `ffprobe` 确认 `.pvt` 里的 MOV 有 audio 轨（实测 makelive 会保留声音）。
 
 ## 14. 按发布平台定尺寸（**每次用之前先问发哪儿**）
 
@@ -282,3 +313,43 @@ ffprobe -v error -show_entries stream=width,height,r_frame_rate -show_entries fo
 - 交付文件名带平台：`xxx_XHS_3x4.png`、`xxx_IG_4x5.png`、`xxx_IG_9x16.png`。
 
 尺寸依据：2026 年多家第三方尺寸指南（非平台官方规范）；平台规则会变，发布前以 App 发布页为准。
+
+## 15. 锁脸与修脸（用真人照片或固定角色出组图时必看）
+
+**什么时候用**：只在「同一张脸要出好几张」时用——用自己的照片、或者同一个固定角色出组图。单张图、随便生成的原创路人，**不用定妆、不用三视图**，直接出图。
+
+顺序固定：**先防跑偏 → 先试拍一张再批量 → 同模型局部修 → 换模型换脸最后才用**。每一步多花的积分都先告诉用户，用户同意再花。
+
+### 15.1 先防跑偏（最有效）
+
+- **先定妆，再拍组图**（只有固定人脸时需要）：先出一张定妆照或三视图（左边胸上正脸大特写 + 全身正面、侧面、背面，白底影棚，照片只当脸的参考），用户确认后再出组图。要瘦脸、精修、换发型，都在定妆这一步一次定好，组图里不要再叠加。
+- **用最像的那张当主参考**：试拍那张用户确认像了，就用它当后面的主参考；组图里如果有更像的，换成更像的那张（要选场景里的自然照片）。三视图只用来确认发型。实测：只挂三视图时一组里常常只有一两张像；改用最像那张当主参考后明显更接近。
+- **拍近景**：胸上或腰上，脸在画面里要大；正脸或微侧，眼睛睁开看镜头，浅笑或嘴微张；不要大笑、眯眼、大角度歪头；不戴帽子遮刘海和发色（耳罩可以，但刘海要露出来）。全身远景脸太小，模型会自己“美化”，最容易不像。
+- **写清楚别美颜**：每张都加 `no beauty filter, no doll-like eyes`，并写「保持原本的眼睛大小和脸颊」。模型默认会把眼睛画大、下巴收尖。
+- **闪光别冲掉五官**：夜拍写「脸曝光正常、五官清楚，只让背景的灯过曝」。
+
+### 15.2 先试拍一张，像了再批量出
+
+组图不要一次全出。先只出第一张（近景、正脸），让用户确认像不像：像了再出剩下的；不像就先调参考或定妆，再试一张。这样不会一整组都花了积分才发现不像。
+
+默认**一个镜头只出一张**，不要为了挑选每个镜头都出两张（太费积分）；用户主动说想多几张选，再加。
+
+### 15.3 还是不像：先用同一个生图模型做局部修改
+
+只重出跑偏的那一张，而且先问用户要不要修（会再花一次积分）。在那张图上只改脸，参考定妆照或最像的那张。和整组是同一个模型，质感一致，通常也更便宜。
+
+```
+Edit <the image to fix>.
+Change only her face to match the woman in <the best-matching image / the face reference>: same face shape and cheeks, same natural eye size and eye shape (do not enlarge the eyes), same eyelids, nose, lips and skin tone, same light natural makeup.
+Keep exactly: her hair and bangs, accessories, outfit, pose, expression direction, background, lighting, the CCD camera look and the framing. Do not change anything else.
+No beauty filter, no doll-like eyes; no text, no watermark.
+```
+
+### 15.4 最后一招：换一个模型做换脸（要用户同意）
+
+- 比如 GPT Image 这类擅长「按参考保持同一张脸」的编辑模型。用之前先跟用户说清楚三点：可能偏精修、偏假；价格可能是原模型的两倍左右；真人照片有时会被拒。用户同意了才用。
+- 写法用这个结构：`USE / SOURCE / IDENTITY / CHANGE ONLY / PRESERVE / AVOID`，CHANGE ONLY 只写脸，PRESERVE 把头发、衣服、背景、光线、CCD 质感、构图都列上。
+
+### 15.5 每次修完都留对比
+
+把「原图 / 参考 / 修后」并排存一张对比图，文件名写上用的方法，并记下像不像。攒够几例再判断哪种方法更稳。
